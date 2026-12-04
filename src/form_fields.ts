@@ -12,6 +12,30 @@ import lodash from '@poppinss/utils/lodash'
 const PROTOTYPE_POLLUTING_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 
 /**
+ * Same rule as lodash `isIndex` to decide if a path segment
+ * creates an array
+ */
+const ARRAY_INDEX = /^(?:0|[1-9]\d*)$/
+
+/**
+ * Returns a customizer for `lodash.setWith` that never walks into
+ * an inherited property. For an inherited object, the customizer
+ * creates a new container. In each other case, it returns `undefined`
+ * so that lodash uses its own default.
+ */
+function ownPropertiesOnly(keyPath: string[]) {
+  let index = 0
+  return (value: unknown, segment: string, parent: object) => {
+    const nextSegment = keyPath[++index]
+    const isObject = value !== null && (typeof value === 'object' || typeof value === 'function')
+    if (!isObject || Object.hasOwn(parent, segment)) {
+      return undefined
+    }
+    return ARRAY_INDEX.test(nextSegment) ? [] : {}
+  }
+}
+
+/**
  * A jar of form fields to store form data by handling
  * array gracefully
  */
@@ -59,17 +83,20 @@ export class FormFields {
       return ''
     })
 
-    if (lodash.toPath(key).some((segment) => PROTOTYPE_POLLUTING_KEYS.has(segment))) {
+    const keyPath = lodash.toPath(key)
+    if (keyPath.some((segment) => PROTOTYPE_POLLUTING_KEYS.has(segment))) {
       return
     }
 
     /**
      * Check to see if value exists or set it (if missing)
      */
-    const existingValue = lodash.get(this.#fields, key)
+    const existingValue = lodash.has(this.#fields, keyPath)
+      ? lodash.get(this.#fields, keyPath)
+      : undefined
 
     if (!existingValue) {
-      lodash.set(this.#fields, key, isArray ? [value] : value)
+      lodash.setWith(this.#fields, keyPath, isArray ? [value] : value, ownPropertiesOnly(keyPath))
       return
     }
 
@@ -84,7 +111,7 @@ export class FormFields {
     /**
      * Set new value + existing value
      */
-    lodash.set(this.#fields, key, [existingValue, value])
+    lodash.setWith(this.#fields, keyPath, [existingValue, value], ownPropertiesOnly(keyPath))
   }
 
   /**
