@@ -76,7 +76,7 @@
     "@poppinss/middleware": "^3.2.7",
     "@poppinss/multiparty": "^3.0.1",
     "@poppinss/qs": "^6.15.0",
-    "@poppinss/utils": "^7.1.2",
+    "@poppinss/utils": "^7.2.0",
     "file-type": "^22.3.0",
     "inflation": "^2.1.0",
     "media-typer": "^2.0.0",
