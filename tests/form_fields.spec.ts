@@ -139,4 +139,39 @@ test.group('Form Fields Parser', () => {
     assert.isUndefined(clean['polluted2'])
     assert.deepEqual(formFields.get(), {})
   })
+
+  test('should not write to inherited builtins through a nested key', ({ assert }) => {
+    const formFields = new FormFields()
+    formFields.add('a[toString][call]', '1')
+    formFields.add('b[hasOwnProperty][nonce]', 'known')
+    formFields.add('c[0][push][polluted]', 'yes')
+
+    assert.isFunction(Object.prototype.toString.call)
+    assert.isUndefined((Object.prototype.hasOwnProperty as any).nonce)
+    assert.isUndefined((Array.prototype.push as any).polluted)
+    assert.deepEqual(JSON.parse(JSON.stringify(formFields.get())), {
+      a: { toString: { call: '1' } },
+      b: { hasOwnProperty: { nonce: 'known' } },
+      c: [{ push: { polluted: 'yes' } }],
+    })
+  })
+
+  test('should create an array for an index segment after an inherited key', ({ assert }) => {
+    const formFields = new FormFields()
+    formFields.add('a[toString][0]', '1')
+    formFields.add('a[valueOf][01]', '2')
+
+    assert.deepEqual(JSON.parse(JSON.stringify(formFields.get())), {
+      a: { toString: ['1'], valueOf: { '01': '2' } },
+    })
+  })
+
+  test('should combine repeated inherited keys as own values', ({ assert }) => {
+    const formFields = new FormFields()
+    formFields.add('a[toString]', '1')
+    formFields.add('a[toString]', '2')
+
+    assert.isFunction(Object.prototype.toString.call)
+    assert.deepEqual(JSON.parse(JSON.stringify(formFields.get())), { a: { toString: ['1', '2'] } })
+  })
 })
