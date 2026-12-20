@@ -12,7 +12,7 @@ import { Exception, RuntimeException } from '@poppinss/utils'
 import { MultipartFile } from './multipart/file.js'
 
 const PROTOTYPE_POLLUTING_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
-const MAX_FORM_FIELD_DEPTH = 100
+export const MAX_FORM_FIELD_DEPTH = 100
 const MAX_ARRAY_INDEX = 100
 
 /**
@@ -99,33 +99,34 @@ export class FormFields {
         code: 'E_REQUEST_ENTITY_TOO_LARGE',
       })
     }
-    if (
-      keyPath.some(
-        (segment, index) =>
-          index > 0 && ARRAY_INDEX.test(segment) && Number(segment) > MAX_ARRAY_INDEX
-      )
-    ) {
-      throw new Exception(`Invalid form field, maximum array index is ${MAX_ARRAY_INDEX}`, {
-        status: 413,
-        code: 'E_REQUEST_ENTITY_TOO_LARGE',
-      })
-    }
     if (keyPath.some((segment) => PROTOTYPE_POLLUTING_KEYS.has(segment))) {
       return
     }
 
     let parent: any = this.#fields
-    for (const segment of keyPath) {
+    for (const [index, segment] of keyPath.entries()) {
       if (parent instanceof MultipartFile) {
         throw new Exception('Invalid multipart field name', {
           status: 400,
           code: 'E_INVALID_MULTIPART_REQUEST',
         })
       }
-      if (parent === null || typeof parent !== 'object' || !Object.hasOwn(parent, segment)) {
-        break
+      // A missing parent becomes an array when the next segment is numeric.
+      if (
+        index > 0 &&
+        ARRAY_INDEX.test(segment) &&
+        Number(segment) > MAX_ARRAY_INDEX &&
+        (!parent || Object.getPrototypeOf(parent) !== Object.prototype)
+      ) {
+        throw new Exception(`Invalid form field, maximum array index is ${MAX_ARRAY_INDEX}`, {
+          status: 413,
+          code: 'E_REQUEST_ENTITY_TOO_LARGE',
+        })
       }
-      parent = parent[segment]
+      parent =
+        parent && typeof parent === 'object' && Object.hasOwn(parent, segment)
+          ? parent[segment]
+          : undefined
     }
 
     /**
