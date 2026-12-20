@@ -151,6 +151,11 @@ export class Multipart {
    * Consume a skipped file part while enforcing the request size limit.
    */
   #skipPart(part: MultipartStream) {
+    part.on('error', (error) => {
+      if (this.state === 'processing') {
+        this.abort(error)
+      }
+    })
     part.on('data', (line) => {
       if (this.state !== 'processing') {
         return
@@ -409,6 +414,10 @@ export class Multipart {
        * error
        */
       this.#form.on('error', (error: Error) => {
+        if (processError) {
+          return
+        }
+        this.#hasAborted = true
         this.#finish('error')
 
         if (error.message.match(/stream ended unexpectedly/)) {

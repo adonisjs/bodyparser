@@ -8,11 +8,14 @@
  */
 
 import { join } from 'node:path'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import supertest from 'supertest'
 import { test } from '@japa/runner'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { createWriteStream } from 'node:fs'
+import { unlink } from 'node:fs/promises'
 import string from '@poppinss/utils/string'
 import { ensureDir, pathExists } from 'fs-extra'
 import fileGenerator from '@poppinss/file-generator'
@@ -23,6 +26,7 @@ import {
 } from '@adonisjs/http-server/factories'
 import { Multipart } from '../src/multipart/main.ts'
 import { MultipartFile } from '../src/multipart/file.ts'
+import { streamFile } from '../src/multipart/stream_file.ts'
 import {
   sleep,
   xlsFilePath,
@@ -40,6 +44,55 @@ const BASE_URL = new URL('./tmp/', import.meta.url)
 const BASE_PATH = fileURLToPath(BASE_URL)
 
 test.group('Multipart', () => {
+  test('handle malformed skipped file parts without crashing the process', async () => {
+    for (const variant of ['empty-filename', 'missing-name']) {
+      await promisify(execFile)(
+        process.execPath,
+        [
+          '--import=@poppinss/ts-exec',
+          fileURLToPath(new URL('./fixtures/malformed_multipart.ts', import.meta.url)),
+          variant,
+        ],
+        { timeout: 5_000 }
+      )
+    }
+  })
+
+  test('reject an over-limit upload while another file handler is open', async () => {
+    const destinations: string[] = []
+    const server = createServer(async (req, res) => {
+      const request = new RequestFactory().merge({ req, res }).create()
+      const response = new ResponseFactory().merge({ req, res }).create()
+      const ctx = new HttpContextFactory().merge({ request, response }).create()
+      const multipart = new Multipart(ctx, { maxFields: 100, limit: 20 * 1024 * 1024 })
+
+      multipart.onFile('*', { deferValidations: true }, async (part, report) => {
+        const destination = join('/tmp', string.uuid())
+        destinations.push(destination)
+        await streamFile(part, destination, report)
+      })
+
+      try {
+        await multipart.process()
+        res.writeHead(200).end('parsed')
+      } catch (error) {
+        const exception = error as { status?: number; code?: string }
+        res.writeHead(exception.status || 500).end(exception.code)
+      }
+    })
+
+    try {
+      await supertest(server)
+        .post('/')
+        .attach('first', Buffer.alloc(20 * 1024 * 1024 - 1024), 'first.txt')
+        .attach('second', Buffer.alloc(2048), 'second.txt')
+        .timeout(10_000)
+        .expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
+    } finally {
+      await Promise.all(destinations.map((destination) => unlink(destination).catch(() => {})))
+    }
+  })
+
   test('count bytes from skipped empty-filename file parts', async () => {
     const server = createServer(async (req, res) => {
       const request = new RequestFactory().merge({ req, res }).create()
