@@ -40,6 +40,34 @@ const BASE_URL = new URL('./tmp/', import.meta.url)
 const BASE_PATH = fileURLToPath(BASE_URL)
 
 test.group('Multipart', () => {
+  test('reject deeply nested field names without crashing the server', async () => {
+    const server = createServer(async (req, res) => {
+      const request = new RequestFactory().merge({ req, res }).create()
+      const response = new ResponseFactory().merge({ req, res }).create()
+      const ctx = new HttpContextFactory().merge({ request, response }).create()
+      const multipart = new Multipart(ctx, { maxFields: 1000, limit: 8000 })
+      multipart.onFile('*', {}, async () => {})
+
+      try {
+        await multipart.process()
+        res.writeHead(200).end('parsed')
+      } catch (error) {
+        const exception = error as { status?: number; code?: string }
+        res.writeHead(exception.status || 500).end(exception.code)
+      }
+    })
+
+    await supertest(server)
+      .post('/')
+      .field('f' + '[a]'.repeat(2_000), 'x')
+      .expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
+    await supertest(server)
+      .post('/')
+      .attach('f' + '[a]'.repeat(2_000), Buffer.from('x'), 'x.txt')
+      .expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
+    await supertest(server).post('/').field('f[a]', 'x').expect(200, 'parsed')
+  })
+
   test('process file by attaching handler on field name', async ({ assert }) => {
     let files: null | Record<string, MultipartFile | MultipartFile[]> = null
 

@@ -108,8 +108,8 @@ export class Multipart {
   ) {
     this.#ctx = ctx
     this.#config = config
-    this.#fields = new FormFields(config.normalizer)
-    this.#files = new FormFields(config.normalizer)
+    this.#fields = new FormFields(config.normalizer, config.maxDepth)
+    this.#files = new FormFields(config.normalizer, config.maxDepth)
     this.#upperLimit = config.limit
   }
 

@@ -95,6 +95,8 @@ export type BodyParserMultipartConfig = {
   autoProcess: boolean | string[]
   /** Maximum number of form fields allowed */
   maxFields: number
+  /** Maximum number of path segments in a multipart field name. Defaults to 100. */
+  maxDepth: number
   /** Array of route patterns to process manually */
   processManually: string[]
   /** Whether to convert empty strings to null values */

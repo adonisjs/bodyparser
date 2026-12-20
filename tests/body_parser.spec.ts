@@ -36,6 +36,32 @@ import {
 } from './helpers.ts'
 
 test.group('BodyParser Middleware', () => {
+  test('apply the configured multipart field depth', async ({ assert }) => {
+    assert.equal(defineConfig({}).multipart.maxDepth, 100)
+
+    const middleware = new BodyParserMiddlewareFactory()
+      .merge({ multipart: { maxDepth: 2 } })
+      .create()
+    const server = createServer(async (req, res) => {
+      const request = new RequestFactory().merge({ req, res }).create()
+      const response = new ResponseFactory().merge({ req, res }).create()
+      const ctx = new HttpContextFactory().merge({ request, response }).create()
+
+      try {
+        await middleware.handle(ctx, async () => res.writeHead(200).end('parsed'))
+      } catch (error) {
+        const exception = error as { status?: number; code?: string }
+        res.writeHead(exception.status || 500).end(exception.code)
+      }
+    })
+
+    await supertest(server)
+      .post('/')
+      .field('f[a][b]', 'x')
+      .expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
+    await supertest(server).post('/').field('f[a]', 'x').expect(200, 'parsed')
+  })
+
   test('do not parse get requests', async ({ assert }) => {
     const server = createServer(async (req, res) => {
       const request = new RequestFactory().merge({ req, res }).create()

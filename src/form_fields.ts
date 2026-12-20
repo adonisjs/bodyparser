@@ -8,8 +8,10 @@
  */
 
 import lodash from '@poppinss/utils/lodash'
+import { Exception, RuntimeException } from '@poppinss/utils/exception'
 
 const PROTOTYPE_POLLUTING_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
+const MAX_FORM_FIELD_DEPTH = 100
 
 /**
  * Same rule as lodash `isIndex` to decide if a path segment
@@ -46,14 +48,20 @@ export class FormFields {
   #fields: any = Object.create(null)
 
   #normalizer?: (value: string) => string | null
+  #maxDepth: number
 
   /**
    * Creates a new FormFields instance for collecting form data.
    *
    * @param normalizer - Optional normalizer function to process string values
+   * @param maxDepth - Maximum number of path segments in a field name
    */
-  constructor(normalizer?: (value: string) => string | null) {
+  constructor(normalizer?: (value: string) => string | null, maxDepth = MAX_FORM_FIELD_DEPTH) {
+    if (!Number.isSafeInteger(maxDepth) || maxDepth < 1) {
+      throw new RuntimeException('"maxDepth" must be a positive integer')
+    }
     this.#normalizer = normalizer
+    this.#maxDepth = maxDepth
   }
 
   /**
@@ -96,6 +104,12 @@ export class FormFields {
     })
 
     const keyPath = lodash.toPath(key)
+    if (keyPath.length > this.#maxDepth) {
+      throw new Exception(`Invalid form field, maximum nesting depth is ${this.#maxDepth}`, {
+        status: 413,
+        code: 'E_REQUEST_ENTITY_TOO_LARGE',
+      })
+    }
     if (keyPath.some((segment) => PROTOTYPE_POLLUTING_KEYS.has(segment))) {
       return
     }

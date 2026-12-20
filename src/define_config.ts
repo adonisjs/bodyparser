@@ -70,6 +70,7 @@ export function defineConfig(config: BodyParserOptionalConfig): BodyParserConfig
       autoProcess: true,
       processManually: [],
       maxFields: 1000,
+      maxDepth: 100,
       limit: '20mb',
       types: ['multipart/form-data'],
       convertEmptyStringsToNull: true,
