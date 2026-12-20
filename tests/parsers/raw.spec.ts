@@ -10,10 +10,25 @@
 import supertest from 'supertest'
 import { test } from '@japa/runner'
 import { createServer } from 'node:http'
+import { spawnSync } from 'node:child_process'
 import { gzipSync } from 'node:zlib'
+import { fileURLToPath } from 'node:url'
 import { parseText, prepareTextParserOptions } from '../../src/parsers/text.ts'
 
 test.group('Raw parser', () => {
+  test('survive a late gzip error after parsing the body', ({ assert }) => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--import=@poppinss/ts-exec',
+        fileURLToPath(new URL('./late_inflate_error.mjs', import.meta.url)),
+      ],
+      { encoding: 'utf8', timeout: 5000 }
+    )
+
+    assert.equal(result.status, 0, result.stderr || result.error?.message)
+  })
+
   test('inflate request body', async ({ assert }) => {
     const server = createServer(async (req, res) => {
       const body = await parseText(req, prepareTextParserOptions({}))

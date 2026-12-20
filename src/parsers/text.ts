@@ -9,9 +9,24 @@
 
 import inflate from 'inflation'
 import type { IncomingMessage } from 'node:http'
+import type { Readable } from 'node:stream'
 import raw, { type Encoding, type Options as RawBodyOptions } from 'raw-body'
 
 import { type BodyParserRawConfig } from '../types.ts'
+
+async function readCompressedBody(
+  req: IncomingMessage,
+  stream: Readable,
+  options: RawBodyOptions & { encoding: Encoding }
+) {
+  try {
+    return await raw(stream, options)
+  } finally {
+    req.unpipe(stream as Readable & NodeJS.WritableStream)
+    stream.destroy()
+    req.resume()
+  }
+}
 
 /**
  * Prepares parser options for raw text body parsing by applying defaults
@@ -49,5 +64,10 @@ export function parseText(
     options = { ...options, length: ~~contentLength }
   }
 
-  return raw(inflate(req), options)
+  const stream = inflate(req)
+  if (stream === req) return raw(stream, options)
+
+  // Keep an error listener through the gap between raw-body finishing and stream cleanup.
+  stream.on('error', () => {})
+  return readCompressedBody(req, stream, options)
 }
