@@ -12,6 +12,7 @@ import { Exception, RuntimeException } from '@poppinss/utils/exception'
 
 const PROTOTYPE_POLLUTING_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 const MAX_FORM_FIELD_DEPTH = 100
+const MAX_ARRAY_INDEX = 100
 
 /**
  * Same rule as lodash `isIndex` to decide if a path segment
@@ -106,6 +107,17 @@ export class FormFields {
     const keyPath = lodash.toPath(key)
     if (keyPath.length > this.#maxDepth) {
       throw new Exception(`Invalid form field, maximum nesting depth is ${this.#maxDepth}`, {
+        status: 413,
+        code: 'E_REQUEST_ENTITY_TOO_LARGE',
+      })
+    }
+    if (
+      keyPath.some(
+        (segment, index) =>
+          index > 0 && ARRAY_INDEX.test(segment) && Number(segment) > MAX_ARRAY_INDEX
+      )
+    ) {
+      throw new Exception(`Invalid form field, maximum array index is ${MAX_ARRAY_INDEX}`, {
         status: 413,
         code: 'E_REQUEST_ENTITY_TOO_LARGE',
       })

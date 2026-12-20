@@ -12,6 +12,17 @@ import { FormFields } from '../src/form_fields.ts'
 import { formBodyNormalizers } from '../src/utils.ts'
 
 test.group('Form Fields Parser', () => {
+  test('reject array indices that create oversized sparse arrays', ({ assert }) => {
+    const formFields = new FormFields()
+    formFields.add('documents[100]', 'valid')
+
+    for (const key of ['documents[101]', 'documents[4294967294]', 'documents.items.4294967294']) {
+      assert.throws(() => formFields.add(key, 'invalid'), 'maximum array index is 100')
+    }
+
+    assert.equal(formFields.get().documents.length, 101)
+  })
+
   test('reject field names that exceed the maximum nesting depth', ({ assert }) => {
     const formFields = new FormFields()
     formFields.add('f' + '[a]'.repeat(99), 'valid')
