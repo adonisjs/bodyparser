@@ -7,11 +7,10 @@
  * file that was distributed with this source code.
  */
 
-import raw from 'raw-body'
-import inflate from 'inflation'
 import qs, { IParseOptions } from 'qs'
 import type { IncomingMessage } from 'node:http'
 import { BodyParserFormConfig } from '../types.js'
+import { readBody } from './read_body.js'
 
 /**
  * Parse x-www-form-urlencoded request body
@@ -65,7 +64,7 @@ export async function parseForm(req: IncomingMessage, options: Partial<BodyParse
     }
   }
 
-  const requestBody = await raw(inflate(req), normalizedOptions)
+  const requestBody = await readBody(req, normalizedOptions)
   const parsed = qs.parse(requestBody, queryStringOptions)
   return { parsed, raw: requestBody }
 }

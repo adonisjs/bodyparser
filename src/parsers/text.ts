@@ -7,10 +7,9 @@
  * file that was distributed with this source code.
  */
 
-import raw from 'raw-body'
-import inflate from 'inflation'
 import type { IncomingMessage } from 'node:http'
 import { BodyParserRawConfig } from '../types.js'
+import { readBody } from './read_body.js'
 
 /**
  * Inflates request body
@@ -38,5 +37,5 @@ export function parseText(req: IncomingMessage, options: Partial<BodyParserRawCo
     normalizedOptions.length = ~~contentLength
   }
 
-  return raw(inflate(req), normalizedOptions)
+  return readBody(req, normalizedOptions)
 }

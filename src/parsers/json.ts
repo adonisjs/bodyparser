@@ -7,12 +7,11 @@
  * file that was distributed with this source code.
  */
 
-import raw from 'raw-body'
-import inflate from 'inflation'
 import json from '@poppinss/utils/json'
 import { Exception } from '@poppinss/utils'
 import type { IncomingMessage } from 'node:http'
 import { BodyParserJSONConfig } from '../types.js'
+import { readBody } from './read_body.js'
 
 /**
  * Allowed whitespace is defined in RFC 7159
@@ -67,7 +66,7 @@ export async function parseJSON(req: IncomingMessage, options: Partial<BodyParse
     ? convertEmptyStringsToNull
     : undefined
 
-  const requestBody = await raw(inflate(req), normalizedOptions)
+  const requestBody = await readBody(req, normalizedOptions)
 
   /**
    * Do not parse body when request body is empty
