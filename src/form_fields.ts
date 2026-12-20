@@ -9,6 +9,7 @@
 
 import lodash from '@poppinss/utils/lodash'
 import { Exception, RuntimeException } from '@poppinss/utils'
+import { MultipartFile } from './multipart/file.js'
 
 const PROTOTYPE_POLLUTING_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 const MAX_FORM_FIELD_DEPTH = 100
@@ -111,6 +112,20 @@ export class FormFields {
     }
     if (keyPath.some((segment) => PROTOTYPE_POLLUTING_KEYS.has(segment))) {
       return
+    }
+
+    let parent: any = this.#fields
+    for (const segment of keyPath) {
+      if (parent instanceof MultipartFile) {
+        throw new Exception('Invalid multipart field name', {
+          status: 400,
+          code: 'E_INVALID_MULTIPART_REQUEST',
+        })
+      }
+      if (parent === null || typeof parent !== 'object' || !Object.hasOwn(parent, segment)) {
+        break
+      }
+      parent = parent[segment]
     }
 
     /**
