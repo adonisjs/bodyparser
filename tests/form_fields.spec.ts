@@ -9,9 +9,34 @@
 
 import { test } from '@japa/runner'
 import { FormFields } from '../src/form_fields.ts'
+import { MultipartFile } from '../src/multipart/file.ts'
 import { formBodyNormalizers } from '../src/utils.ts'
 
 test.group('Form Fields Parser', () => {
+  test('do not allow form fields to mutate a previously parsed file', ({ assert }) => {
+    const fields = new FormFields()
+    const file = new MultipartFile(
+      { fieldName: 'file', clientName: 'payload.exe', headers: {} },
+      {}
+    )
+    file.size = 2_000_000
+    fields.add('file', file)
+
+    for (const name of [
+      'file[size]',
+      'file[allowedExtensions]',
+      'file[sizeValidator][validated]',
+    ]) {
+      assert.throws(() => fields.add(name, '1'), 'Invalid multipart field name')
+    }
+
+    assert.equal(file.size, 2_000_000)
+    assert.isUndefined(file.allowedExtensions)
+
+    fields.add('documents[0]', file)
+    assert.throws(() => fields.add('documents[0][size]', '1'), 'Invalid multipart field name')
+  })
+
   test('reject array indices that create oversized sparse arrays', ({ assert }) => {
     const formFields = new FormFields()
     formFields.add('documents[100]', 'valid')
