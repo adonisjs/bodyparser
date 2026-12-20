@@ -2,32 +2,34 @@ import { PassThrough } from 'node:stream'
 import { gzipSync } from 'node:zlib'
 import { parseText, prepareTextParserOptions } from '../../src/parsers/text.ts'
 
-const request = new PassThrough()
-request.headers = { 'content-encoding': 'gzip' }
-const copy = new PassThrough()
-const copied = []
-copy.on('data', (chunk) => copied.push(chunk))
-request.pipe(copy)
-const drained = new Promise((resolve, reject) => {
-  const timeout = setTimeout(() => reject(new Error('Request did not finish')), 1000)
-  request.once('end', () => {
-    clearTimeout(timeout)
-    resolve()
+for (const withCopy of [false, true]) {
+  const request = new PassThrough()
+  request.headers = { 'content-encoding': 'gzip' }
+  const copied = []
+  if (withCopy) {
+    request.pipe(new PassThrough()).on('data', (chunk) => copied.push(chunk))
+  }
+  const drained = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Request did not finish')), 1000)
+    request.once('end', () => {
+      clearTimeout(timeout)
+      resolve()
+    })
   })
-})
 
-const parsing = parseText(request, prepareTextParserOptions({}))
-const first = Buffer.concat([gzipSync('{}'), Buffer.from([0])])
-request.write(first)
+  const parsing = parseText(request, prepareTextParserOptions({}))
+  const first = Buffer.concat([gzipSync('{}'), Buffer.from([0])])
+  request.write(first)
 
-if ((await parsing) !== '{}') {
-  throw new Error('Unexpected parsed body')
-}
+  if ((await parsing) !== '{}') {
+    throw new Error('Unexpected parsed body')
+  }
 
-request.end('xx')
-await drained
-if (!Buffer.concat(copied).equals(Buffer.concat([first, Buffer.from('xx')]))) {
-  throw new Error('Another request consumer lost data')
+  request.end('xx')
+  await drained
+  if (withCopy && !Buffer.concat(copied).equals(Buffer.concat([first, Buffer.from('xx')]))) {
+    throw new Error('Another request consumer lost data')
+  }
 }
 await new Promise((resolve) => setTimeout(resolve, 50))
 
