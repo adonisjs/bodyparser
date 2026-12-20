@@ -15,7 +15,7 @@ import { test } from '@japa/runner'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { createWriteStream } from 'node:fs'
-import { unlink } from 'node:fs/promises'
+import { once } from 'node:events'
 import string from '@poppinss/utils/string'
 import { ensureDir, pathExists } from 'fs-extra'
 import fileGenerator from '@poppinss/file-generator'
@@ -44,8 +44,8 @@ const BASE_URL = new URL('./tmp/', import.meta.url)
 const BASE_PATH = fileURLToPath(BASE_URL)
 
 test.group('Multipart', () => {
-  test('handle malformed skipped file parts without crashing the process', async () => {
-    for (const variant of ['empty-filename', 'missing-name']) {
+  for (const variant of ['empty-filename', 'missing-name']) {
+    test(`handle a malformed skipped file part (${variant}) without crashing`, async () => {
       await promisify(execFile)(
         process.execPath,
         [
@@ -55,21 +55,30 @@ test.group('Multipart', () => {
         ],
         { timeout: 5_000 }
       )
-    }
-  })
+    }).timeout(6_000)
+  }
 
-  test('reject an over-limit upload while another file handler is open', async () => {
-    const destinations: string[] = []
+  test('keep the size error when the request fails during another upload', async ({ fs }) => {
+    await ensureDir(fs.basePath)
     const server = createServer(async (req, res) => {
       const request = new RequestFactory().merge({ req, res }).create()
       const response = new ResponseFactory().merge({ req, res }).create()
       const ctx = new HttpContextFactory().merge({ request, response }).create()
-      const multipart = new Multipart(ctx, { maxFields: 100, limit: 20 * 1024 * 1024 })
+      const multipart = new Multipart(ctx, { limit: 2 })
 
-      multipart.onFile('*', { deferValidations: true }, async (part, report) => {
-        const destination = join('/tmp', string.uuid())
-        destinations.push(destination)
-        await streamFile(part, destination, report)
+      // Keep the first handler open until both errors have reached the parser.
+      multipart.onFile('first', { deferValidations: true }, async (part, report) => {
+        await Promise.all([
+          streamFile(part, join(fs.basePath, 'first.txt'), report),
+          once(req, 'error'),
+        ])
+      })
+      multipart.onFile('second', { deferValidations: true }, async (part, report) => {
+        try {
+          await streamFile(part, join(fs.basePath, 'second.txt'), report)
+        } finally {
+          req.emit('error', new Error('Request interrupted'))
+        }
       })
 
       try {
@@ -81,16 +90,11 @@ test.group('Multipart', () => {
       }
     })
 
-    try {
-      await supertest(server)
-        .post('/')
-        .attach('first', Buffer.alloc(20 * 1024 * 1024 - 1024), 'first.txt')
-        .attach('second', Buffer.alloc(2048), 'second.txt')
-        .timeout(10_000)
-        .expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
-    } finally {
-      await Promise.all(destinations.map((destination) => unlink(destination).catch(() => {})))
-    }
+    await supertest(server)
+      .post('/')
+      .attach('first', Buffer.from('a'), 'first.txt')
+      .attach('second', Buffer.from('bc'), 'second.txt')
+      .expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
   })
 
   test('count bytes from skipped empty-filename file parts', async () => {
