@@ -167,6 +167,23 @@ export class Multipart {
   }
 
   /**
+   * Consume a skipped file part while enforcing the request size limit.
+   */
+  #skipPart(part: MultipartStream) {
+    part.on('data', (line) => {
+      if (this.state !== 'processing') {
+        return
+      }
+
+      const error = this.#validateProcessedBytes(line.length)
+      if (error) {
+        this.abort(error)
+      }
+    })
+    part.resume()
+  }
+
+  /**
    * Handles a given part by invoking it's handler or
    * by resuming the part, if there is no defined
    * handler
@@ -178,7 +195,7 @@ export class Multipart {
      * and empty name is more of a bad client scanerio.
      */
     if (!part.name || !part.filename) {
-      part.resume()
+      this.#skipPart(part)
       return
     }
 
@@ -190,17 +207,7 @@ export class Multipart {
     const handler = this.#handlers[name] || this.#handlers['*']
     if (!handler) {
       debug('skipping multipart part as there are no handlers "%s"', name)
-      part.on('data', (line) => {
-        if (this.state !== 'processing') {
-          return
-        }
-
-        const error = this.#validateProcessedBytes(line.length)
-        if (error) {
-          this.abort(error)
-        }
-      })
-      part.resume()
+      this.#skipPart(part)
       return
     }
 

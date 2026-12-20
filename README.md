@@ -22,6 +22,8 @@ defineConfig({
 
 Names exceeding the limit return HTTP 413 with code `E_REQUEST_ENTITY_TOO_LARGE`. The setting must be a positive integer. Raising it substantially can allow the recursive request-body copy to exhaust the call stack.
 
+Multipart array indices are limited to 100. Larger indices also return HTTP 413, preventing a short field name from creating a very large sparse array.
+
 ## Contributing
 One of the primary goals of AdonisJS is to have a vibrant community of users and contributors who believes in the principles of the framework.
 
