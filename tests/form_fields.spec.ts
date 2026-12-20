@@ -37,6 +37,14 @@ test.group('Form Fields Parser', () => {
     assert.throws(() => fields.add('documents[0][size]', '1'), 'Invalid multipart field name')
   })
 
+  test('allow numeric keys on existing objects', ({ assert }) => {
+    const formFields = new FormFields()
+    formFields.add('sales[total]', '40')
+    formFields.add('sales[2025]', '25')
+
+    assert.deepEqual(formFields.get().sales, { total: '40', 2025: '25' })
+  })
+
   test('reject array indices that create oversized sparse arrays', ({ assert }) => {
     const formFields = new FormFields()
     formFields.add('documents[100]', 'valid')
