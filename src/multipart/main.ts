@@ -34,6 +34,7 @@ export class Multipart {
     limit: string | number
     fieldsLimit: string | number
     maxFields: number
+    maxDepth: number
     convertEmptyStringsToNull: boolean
   }>
 
@@ -106,6 +107,7 @@ export class Multipart {
       limit: string | number
       fieldsLimit: string | number
       maxFields: number
+      maxDepth: number
       convertEmptyStringsToNull: boolean
     }> = {},
     /**
@@ -122,9 +124,11 @@ export class Multipart {
     this.#featureFlags = featureFlags
     this.#fields = new FormFields({
       convertEmptyStringsToNull: this.#config.convertEmptyStringsToNull === true,
+      maxDepth: this.#config.maxDepth,
     })
     this.#files = new FormFields({
       convertEmptyStringsToNull: this.#config.convertEmptyStringsToNull === true,
+      maxDepth: this.#config.maxDepth,
     })
   }
 

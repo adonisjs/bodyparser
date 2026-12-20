@@ -65,6 +65,8 @@ export type BodyParserRawConfig = BodyParserBaseConfig
 export type BodyParserMultipartConfig = BodyParserBaseConfig & {
   autoProcess: boolean | string[]
   maxFields: number
+  /** Maximum number of path segments in a multipart field name. Defaults to 100. */
+  maxDepth: number
   processManually: string[]
   convertEmptyStringsToNull: boolean
   fieldsLimit?: number | string

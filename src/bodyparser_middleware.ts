@@ -153,6 +153,7 @@ export class BodyParserMiddleware {
         ctx,
         {
           maxFields: multipartConfig.maxFields,
+          maxDepth: multipartConfig.maxDepth,
           limit: multipartConfig.limit,
           fieldsLimit: multipartConfig.fieldsLimit,
           convertEmptyStringsToNull: multipartConfig.convertEmptyStringsToNull,

@@ -10,6 +10,18 @@ This repo provides the BodyParser middleware to process AdonisJS HTTP request bo
 ## Official Documentation
 The documentation is available on the [AdonisJS website](https://docs.adonisjs.com/guides/bodyparser-middleware)
 
+Multipart field and file names are limited to 100 path segments by default. Both `user.name` and `user[name]` have two segments. Set `multipart.maxDepth` to use a different limit:
+
+```ts
+defineConfig({
+  multipart: {
+    maxDepth: 50,
+  },
+})
+```
+
+Names exceeding the limit return HTTP 413 with code `E_REQUEST_ENTITY_TOO_LARGE`. The setting must be a positive integer. Raising it substantially can allow the recursive request-body copy to exhaust the call stack.
+
 ## Contributing
 One of the primary goals of AdonisJS is to have a vibrant community of users and contributors who believes in the principles of the framework.
 

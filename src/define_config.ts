@@ -52,6 +52,7 @@ export function defineConfig(config: BodyParserOptionalConfig): BodyParserConfig
       processManually: [],
       encoding: 'utf-8',
       maxFields: 1000,
+      maxDepth: 100,
       limit: '20mb',
       types: ['multipart/form-data'],
       convertEmptyStringsToNull: true,

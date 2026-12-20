@@ -11,6 +11,36 @@ import { test } from '@japa/runner'
 import { FormFields } from '../src/form_fields.js'
 
 test.group('Form Fields Parser', () => {
+  test('reject field names that exceed the maximum nesting depth', ({ assert }) => {
+    const formFields = new FormFields({ convertEmptyStringsToNull: false })
+    formFields.add('f' + '[a]'.repeat(99), 'valid')
+
+    for (const key of ['f' + '[a]'.repeat(100), 'f' + '.a'.repeat(2_000)]) {
+      assert.throws(
+        () => formFields.add(key, 'invalid'),
+        'Invalid form field, maximum nesting depth is 100'
+      )
+    }
+
+    assert.equal(Object.keys(formFields.get()).length, 1)
+  })
+
+  test('allow a configured nesting depth and reject invalid settings', ({ assert }) => {
+    const shallowFields = new FormFields({ convertEmptyStringsToNull: false, maxDepth: 2 })
+    shallowFields.add('f[a]', 'valid')
+    assert.throws(() => shallowFields.add('f[a][b]', 'invalid'), 'maximum nesting depth is 2')
+
+    const deepFields = new FormFields({ convertEmptyStringsToNull: false, maxDepth: 150 })
+    deepFields.add('f' + '[a]'.repeat(100), 'valid')
+
+    for (const maxDepth of [0, -1, 1.5, Number.POSITIVE_INFINITY]) {
+      assert.throws(
+        () => new FormFields({ convertEmptyStringsToNull: false, maxDepth }),
+        '"maxDepth" must be a positive integer'
+      )
+    }
+  })
+
   test('add a plain key value pair to form fields', ({ assert }) => {
     const formFields = new FormFields({ convertEmptyStringsToNull: false })
     formFields.add('name', 'foo')
