@@ -203,11 +203,10 @@ export class FormFields {
     /**
      * Check to see if value exists or set it (if missing)
      */
-    const existingValue = lodash.has(this.#fields, keyPath)
-      ? lodash.get(this.#fields, keyPath)
-      : undefined
+    const hasExistingValue = lodash.has(this.#fields, keyPath)
+    const existingValue = hasExistingValue ? lodash.get(this.#fields, keyPath) : undefined
 
-    if (!existingValue) {
+    if (!hasExistingValue || existingValue === undefined) {
       return {
         cost: this.#allocationCost(keyPath) + (isArray ? 2 : 0),
         apply: () => {

@@ -157,6 +157,20 @@ test.group('Form Fields Parser', () => {
     assert.deepEqual(formFields.get(), { user: [{ username: null }] })
   })
 
+  test('keep an empty first value when a field is repeated', ({ assert }) => {
+    const formFields = new FormFields(formBodyNormalizers.convertToNull)
+    formFields.add('username', '')
+    formFields.add('username', 'virk')
+    assert.deepEqual(formFields.get(), { username: [null, 'virk'] })
+  })
+
+  test('keep an empty first value when a nested field is repeated', ({ assert }) => {
+    const formFields = new FormFields()
+    formFields.add('user.username', '')
+    formFields.add('user.username', 'virk')
+    assert.deepEqual(formFields.get(), { user: { username: ['', 'virk'] } })
+  })
+
   test('trim whitespaces', ({ assert }) => {
     const formFields = new FormFields(formBodyNormalizers.trimWhitespacesAndConvertToNull)
     formFields.add('username', '     hello')
