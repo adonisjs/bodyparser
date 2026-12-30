@@ -8,7 +8,7 @@
  */
 
 import { test } from '@japa/runner'
-import { FormFields } from '../src/form_fields.ts'
+import { FormFields, FormFieldsBudget } from '../src/form_fields.ts'
 import { MultipartFile } from '../src/multipart/file.ts'
 import { formBodyNormalizers } from '../src/utils.ts'
 
@@ -247,5 +247,90 @@ test.group('Form Fields Parser', () => {
 
     assert.isFunction(Object.prototype.toString.call)
     assert.deepEqual(JSON.parse(JSON.stringify(formFields.get())), { a: { toString: ['1', '2'] } })
+  })
+  test('reserve cumulative allocations before changing fields', ({ assert }) => {
+    const fields = new FormFields(undefined, undefined, new FormFieldsBudget(12))
+    fields.add('first[3][3]', 'a') // Two arrays, eight slots and one root property = 11
+    assert.equal(fields.get().first[3][3], 'a')
+    assert.throws(() => fields.add('second[0]', 'b'), /allocation budget exceeded/)
+    assert.notProperty(fields.get(), 'second')
+    fields.add('plain', 'ok')
+    assert.equal(fields.get().plain, 'ok')
+  })
+
+  test('charge only new slots when nested prefixes are shared', ({ assert }) => {
+    const fields = new FormFields(undefined, undefined, new FormFieldsBudget(6))
+    fields.add('items[3]', 'a') // One property, one array, four slots
+    fields.add('items[0]', 'b')
+    assert.equal(fields.get().items[0], 'b')
+    assert.throws(() => fields.add('items[4]', 'c'), /allocation budget exceeded/)
+    assert.lengthOf(fields.get().items, 4)
+  })
+
+  test('charge array appends and scalar conversions to the budget', ({ assert }) => {
+    const fields = new FormFields(undefined, undefined, new FormFieldsBudget(5))
+    fields.add('tags', 'a')
+    fields.add('tags', 'b') // Property + array + two slots = 4
+    fields.add('tags[]', 'c')
+    assert.deepEqual(fields.get(), { tags: ['a', 'b', 'c'] })
+    assert.throws(() => fields.add('tags[]', 'd'), /allocation budget exceeded/)
+    assert.deepEqual(fields.get(), { tags: ['a', 'b', 'c'] })
+
+    const freshArray = new FormFields(undefined, undefined, new FormFieldsBudget(3))
+    freshArray.add('tags[]', 'a') // Property + array + one slot = 3
+    assert.deepEqual(freshArray.get(), { tags: ['a'] })
+    assert.throws(() => freshArray.add('x', 'b'), /allocation budget exceeded/)
+    assert.notProperty(freshArray.get(), 'x')
+  })
+
+  test('charge string-index replacement arrays and inherited-key arrays to the budget', ({
+    assert,
+  }) => {
+    const stringIndex = new FormFields(undefined, undefined, new FormFieldsBudget(106))
+    stringIndex.add('a', 'x'.repeat(101)) // 1 property
+    stringIndex.add('a[100]', 'y') // Replacement array (1) + 101 slots + [existing, value] (3) = 105
+    assert.deepEqual(stringIndex.get().a[100], ['x', 'y'])
+    assert.throws(() => stringIndex.add('b', '1'), /allocation budget exceeded/)
+    assert.notProperty(stringIndex.get(), 'b')
+
+    const inheritedKey = new FormFields(undefined, undefined, new FormFieldsBudget(106))
+    inheritedKey.add('a.b', '1') // a + {} + b = 3
+    inheritedKey.add('a[toString][100]', 'y') // Own property + array + 101 slots = 103
+    assert.equal(inheritedKey.get().a.toString[100], 'y')
+    assert.throws(() => inheritedKey.add('c', '1'), /allocation budget exceeded/)
+    assert.notProperty(inheritedKey.get(), 'c')
+  })
+
+  test('bound cumulative nested arrays with the default budget', ({ assert }) => {
+    const fields = new FormFields()
+    const name = '.100'.repeat(98)
+    fields.add('first' + name, 'a')
+    assert.equal(Object.keys(fields.get()).length, 1)
+    assert.throws(() => fields.add('second' + name, 'b'), /allocation budget exceeded/)
+    assert.notProperty(fields.get(), 'second')
+  })
+
+  test('reject invalid allocation budgets', ({ assert }) => {
+    for (const limit of [0, -1, 1.5, Infinity, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      assert.throws(() => new FormFieldsBudget(limit), /must be a positive integer/)
+    }
+  })
+
+  test('charge nested object properties and replacement containers', ({ assert }) => {
+    const fields = new FormFields(undefined, undefined, new FormFieldsBudget(6))
+    fields.add('user', '') // One property
+    fields.add('user.name.first', 'a') // Two containers and two properties
+    fields.add('user.name.last', 'b') // One property
+    assert.deepEqual(fields.get(), { user: { name: { first: 'a', last: 'b' } } })
+    assert.throws(() => fields.add('user.age', 'c'), /allocation budget exceeded/)
+    assert.notProperty(fields.get().user, 'age')
+  })
+
+  test('apply the same allocation budget to dot and bracket notation', ({ assert }) => {
+    const fields = new FormFields(undefined, undefined, new FormFieldsBudget(12))
+    fields.add('first.3.3', 'a')
+    assert.equal(fields.get().first[3][3], 'a')
+    assert.throws(() => fields.add('second[0]', 'b'), /allocation budget exceeded/)
+    assert.notProperty(fields.get(), 'second')
   })
 })

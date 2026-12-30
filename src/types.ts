@@ -104,6 +104,11 @@ export type BodyParserMultipartConfig = {
   maxFields: number
   /** Maximum number of path segments in a multipart field name. Defaults to 100. */
   maxDepth?: number
+  /**
+   * Cumulative allocation budget shared by fields and files. Defaults to 10,000.
+   * Each new container, object property and array slot (including holes) costs one unit.
+   */
+  maxFieldUnits?: number
   /** Array of route patterns to process manually */
   processManually: string[]
   /** Whether to convert empty strings to null values */

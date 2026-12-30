@@ -22,6 +22,7 @@ export function prepareMultipartConfig(config: Partial<BodyParserMultipartConfig
   fieldsLimit?: number
   maxFields?: number
   maxDepth?: number
+  maxFieldUnits?: number
   normalizer?: undefined | ((value: string) => string | null)
 } {
   let normalizer: undefined | ((value: string) => string | null)
@@ -38,6 +39,7 @@ export function prepareMultipartConfig(config: Partial<BodyParserMultipartConfig
     fieldsLimit: config.fieldsLimit ? stringHelpers.bytes.parse(config.fieldsLimit)! : undefined,
     maxFields: config.maxFields,
     maxDepth: config.maxDepth,
+    maxFieldUnits: config.maxFieldUnits,
     normalizer,
   }
 }

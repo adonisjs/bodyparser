@@ -7,7 +7,7 @@
  * file that was distributed with this source code.
  */
 
-import { MAX_FORM_FIELD_DEPTH } from './form_fields.ts'
+import { MAX_FORM_FIELD_DEPTH, MAX_FORM_FIELD_UNITS } from './form_fields.ts'
 import { DEFAULT_CONTENT_ENCODINGS } from './parsers/text.ts'
 import { type BodyParserConfig, type BodyParserOptionalConfig } from './types.ts'
 
@@ -76,6 +76,7 @@ export function defineConfig(config: BodyParserOptionalConfig): BodyParserConfig
       processManually: [],
       maxFields: 1000,
       maxDepth: MAX_FORM_FIELD_DEPTH,
+      maxFieldUnits: MAX_FORM_FIELD_UNITS,
       limit: '20mb',
       types: ['multipart/form-data'],
       convertEmptyStringsToNull: true,

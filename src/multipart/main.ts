@@ -15,7 +15,7 @@ import { Exception } from '@poppinss/utils/exception'
 import type { HttpContext } from '@adonisjs/http-server'
 
 import debug from '../debug.ts'
-import { FormFields } from '../form_fields.ts'
+import { FormFields, FormFieldsBudget } from '../form_fields.ts'
 import { PartHandler } from './part_handler.ts'
 import { type prepareMultipartConfig } from '../parsers/multipart.ts'
 import type {
@@ -108,8 +108,9 @@ export class Multipart {
   ) {
     this.#ctx = ctx
     this.#config = config
-    this.#fields = new FormFields(config.normalizer, config.maxDepth)
-    this.#files = new FormFields(config.normalizer, config.maxDepth)
+    const budget = new FormFieldsBudget(config.maxFieldUnits)
+    this.#fields = new FormFields(config.normalizer, config.maxDepth, budget)
+    this.#files = new FormFields(config.normalizer, config.maxDepth, budget)
     this.#upperLimit = config.limit
   }
 
@@ -209,8 +210,7 @@ export class Multipart {
      * Track the file instance created by the part handler. The end user
      * must be able to access these files.
      */
-    this.#files.add(partHandler.file.fieldName, partHandler.file)
-    this.#fields.add(partHandler.file.fieldName, partHandler.file)
+    FormFields.addAll([this.#files, this.#fields], partHandler.file.fieldName, partHandler.file)
     part.file = partHandler.file
 
     this.#pendingHandlers++
