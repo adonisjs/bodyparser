@@ -1,6 +1,6 @@
 {
   "name": "@adonisjs/bodyparser",
-  "version": "10.1.8",
+  "version": "10.1.9",
   "description": "BodyParser middleware for AdonisJS http server to read and parse request body",
   "type": "module",
   "files": [
