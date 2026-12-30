@@ -586,13 +586,22 @@ test.group('BodyParser Middleware | form data', () => {
         res.end(error.message)
       }
     })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
     cleanup(() => {
-      server.close()
+      if (!server.listening) return
+      return new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) return reject(error)
+          resolve()
+        })
+      })
     })
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Failed to resolve test server address')
+    }
 
-    await new Promise<void>((resolve) => server.listen(3333, 'localhost', () => resolve()))
-
-    const response = await fetch('http://localhost:3333', {
+    const response = await fetch(`http://127.0.0.1:${address.port}`, {
       method: 'POST',
       headers: {
         'Content-type': `multipart/form-data; boundary=9d01a3fb93deedb4d0a81389271d097f28fd67e2fcbff2932befc0458ad7`,
@@ -618,12 +627,22 @@ test.group('BodyParser Middleware | form data', () => {
       }
     })
 
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
     cleanup(() => {
-      server.close()
+      if (!server.listening) return
+      return new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) return reject(error)
+          resolve()
+        })
+      })
     })
-    await new Promise<void>((resolve) => server.listen(3333, 'localhost', () => resolve()))
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Failed to resolve test server address')
+    }
 
-    const response = await fetch('http://localhost:3333', {
+    const response = await fetch(`http://127.0.0.1:${address.port}`, {
       method: 'POST',
       headers: {
         'Content-type': `multipart/form-data; boundary=XXX`,
