@@ -30,6 +30,11 @@ type QueryStringConfig = {
 }
 
 /**
+ * Supported HTTP Content-Encoding algorithms for request body decompression
+ */
+export type ContentEncoding = 'gzip' | 'deflate' | 'br'
+
+/**
  * Base config used by all types
  */
 type BodyParserBaseConfig = {
@@ -42,6 +47,8 @@ type BodyParserBaseConfig = {
  * Body parser config for parsing JSON requests
  */
 export type BodyParserJSONConfig = BodyParserBaseConfig & {
+  /** Allowed Content-Encoding algorithms for compressed request bodies. Defaults to ['gzip', 'deflate']. */
+  contentEncodings?: ContentEncoding[]
   strict: boolean
   convertEmptyStringsToNull: boolean
 }
@@ -50,6 +57,8 @@ export type BodyParserJSONConfig = BodyParserBaseConfig & {
  * Parser config for parsing form data
  */
 export type BodyParserFormConfig = BodyParserBaseConfig & {
+  /** Allowed Content-Encoding algorithms for compressed request bodies. Defaults to ['gzip', 'deflate']. */
+  contentEncodings?: ContentEncoding[]
   queryString: QueryStringConfig
   convertEmptyStringsToNull: boolean
 }
@@ -57,7 +66,10 @@ export type BodyParserFormConfig = BodyParserBaseConfig & {
 /**
  * Parser config for parsing raw body (untouched)
  */
-export type BodyParserRawConfig = BodyParserBaseConfig
+export type BodyParserRawConfig = BodyParserBaseConfig & {
+  /** Allowed Content-Encoding algorithms for compressed request bodies. Defaults to ['gzip', 'deflate']. */
+  contentEncodings?: ContentEncoding[]
+}
 
 /**
  * Parser config for parsing multipart requests

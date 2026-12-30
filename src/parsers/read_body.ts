@@ -9,10 +9,18 @@
 
 import raw from 'raw-body'
 import inflate from 'inflation'
+import { Exception } from '@poppinss/utils'
 import type { IncomingMessage } from 'node:http'
 import type { Readable } from 'node:stream'
+import type { ContentEncoding } from '../types.js'
 
-type RawBodyOptions = raw.Options & { encoding: raw.Encoding }
+const SUPPORTED_CONTENT_ENCODINGS = new Set<ContentEncoding>(['gzip', 'deflate', 'br'])
+export const DEFAULT_CONTENT_ENCODINGS: readonly ContentEncoding[] = ['gzip', 'deflate']
+
+type RawBodyOptions = raw.Options & {
+  encoding: raw.Encoding
+  contentEncodings?: readonly ContentEncoding[]
+}
 
 async function readCompressedBody(req: IncomingMessage, stream: Readable, options: RawBodyOptions) {
   try {
@@ -24,7 +32,22 @@ async function readCompressedBody(req: IncomingMessage, stream: Readable, option
   }
 }
 
-export function readBody(req: IncomingMessage, options: RawBodyOptions) {
+export async function readBody(req: IncomingMessage, options: RawBodyOptions) {
+  const encoding = req.headers['content-encoding'] || 'identity'
+  const allowedEncodings = options.contentEncodings ?? DEFAULT_CONTENT_ENCODINGS
+  if (
+    encoding !== 'identity' &&
+    !(
+      SUPPORTED_CONTENT_ENCODINGS.has(encoding as ContentEncoding) &&
+      allowedEncodings.includes(encoding as ContentEncoding)
+    )
+  ) {
+    throw new Exception(`Unsupported Content-Encoding: ${encoding}`, {
+      status: 415,
+      code: 'E_ENCODING_UNSUPPORTED',
+    })
+  }
+
   const stream = inflate(req)
   if (stream === req) return raw(stream, options)
 

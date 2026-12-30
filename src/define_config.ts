@@ -8,6 +8,7 @@
  */
 
 import { MAX_FORM_FIELD_DEPTH } from './form_fields.js'
+import { DEFAULT_CONTENT_ENCODINGS } from './parsers/read_body.js'
 import { BodyParserConfig, BodyParserOptionalConfig } from './types.js'
 
 /**
@@ -19,6 +20,7 @@ export function defineConfig(config: BodyParserOptionalConfig): BodyParserConfig
     allowedMethods: config.allowedMethods || ['POST', 'PUT', 'PATCH', 'DELETE'],
 
     form: {
+      contentEncodings: [...DEFAULT_CONTENT_ENCODINGS],
       encoding: 'utf-8',
       limit: '1mb',
       queryString: {},
@@ -28,6 +30,7 @@ export function defineConfig(config: BodyParserOptionalConfig): BodyParserConfig
     },
 
     json: {
+      contentEncodings: [...DEFAULT_CONTENT_ENCODINGS],
       encoding: 'utf-8',
       limit: '1mb',
       strict: true,
@@ -42,6 +45,7 @@ export function defineConfig(config: BodyParserOptionalConfig): BodyParserConfig
     },
 
     raw: {
+      contentEncodings: [...DEFAULT_CONTENT_ENCODINGS],
       encoding: 'utf-8',
       limit: '1mb',
       types: ['text/*'],
