@@ -19,11 +19,14 @@ export async function parseForm(req: IncomingMessage, options: Partial<BodyParse
   /**
    * Shallow clone options
    */
-  const normalizedOptions = Object.assign(
+  const normalizedOptions: Partial<BodyParserFormConfig> & {
+    encoding: string
+    limit: string | number
+    length?: number
+  } = Object.assign(
     {
       encoding: 'utf8',
       limit: '56kb',
-      length: 0,
     },
     options
   )

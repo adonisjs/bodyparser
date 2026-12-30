@@ -42,11 +42,14 @@ export async function parseJSON(req: IncomingMessage, options: Partial<BodyParse
   /**
    * Shallow clone options
    */
-  const normalizedOptions = Object.assign(
+  const normalizedOptions: Partial<BodyParserJSONConfig> & {
+    encoding: string
+    limit: string | number
+    length?: number
+  } = Object.assign(
     {
       encoding: 'utf8',
       limit: '1mb',
-      length: 0,
     },
     options
   )

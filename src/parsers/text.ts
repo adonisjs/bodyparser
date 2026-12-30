@@ -18,11 +18,14 @@ export function parseText(req: IncomingMessage, options: Partial<BodyParserRawCo
   /**
    * Shallow clone options
    */
-  const normalizedOptions = Object.assign(
+  const normalizedOptions: Partial<BodyParserRawConfig> & {
+    encoding: string
+    limit: string | number
+    length?: number
+  } = Object.assign(
     {
       encoding: 'utf8',
       limit: '1mb',
-      length: 0,
     },
     options
   )
