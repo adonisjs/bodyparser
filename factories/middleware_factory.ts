@@ -42,7 +42,15 @@ export class BodyParserMiddlewareFactory {
    * @param config - Configuration options to merge
    */
   merge(config: BodyParserOptionalConfig) {
-    this.#config = lodash.merge(this.#config, config)
+    this.#config = lodash.mergeWith(
+      this.#config,
+      config,
+      (_objValue: unknown, srcValue: unknown) => {
+        if (Array.isArray(srcValue)) {
+          return [...srcValue]
+        }
+      }
+    )
     return this
   }
 

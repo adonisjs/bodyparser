@@ -9,7 +9,6 @@
 
 import type { IncomingMessage } from 'node:http'
 import qs, { type IParseOptions } from '@poppinss/qs'
-import { type Encoding, type Options as RawBodyOptions } from 'raw-body'
 
 import { formBodyNormalizers } from '../utils.ts'
 import { type BodyParserFormConfig } from '../types.ts'
@@ -23,7 +22,7 @@ import { parseText, prepareTextParserOptions } from './text.ts'
  */
 export function prepareFormParserOptions(
   options: Partial<BodyParserFormConfig>
-): RawBodyOptions & { encoding: Encoding; qs: IParseOptions } {
+): ReturnType<typeof prepareTextParserOptions> & { qs: IParseOptions } {
   /**
    * Shallow clone query string options
    */

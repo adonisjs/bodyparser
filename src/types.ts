@@ -43,9 +43,16 @@ type QueryStringConfig = {
 }
 
 /**
+ * Supported HTTP Content-Encoding algorithms for request body decompression
+ */
+export type ContentEncoding = 'gzip' | 'deflate' | 'br'
+
+/**
  * Base configuration options shared by all body parser types
  */
 type BodyParserBaseConfig = {
+  /** Allowed Content-Encoding algorithms for compressed request bodies. Defaults to ['gzip', 'deflate']. */
+  contentEncodings?: ContentEncoding[]
   /** Character encoding for parsing the body */
   encoding: string
   /** Maximum size (in bytes) limit for the request body */

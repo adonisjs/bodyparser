@@ -8,11 +8,15 @@
  */
 
 import inflate from 'inflation'
+import { Exception } from '@poppinss/utils/exception'
 import type { IncomingMessage } from 'node:http'
 import type { Readable } from 'node:stream'
 import raw, { type Encoding, type Options as RawBodyOptions } from 'raw-body'
 
-import { type BodyParserRawConfig } from '../types.ts'
+import { type BodyParserRawConfig, type ContentEncoding } from '../types.ts'
+
+const SUPPORTED_CONTENT_ENCODINGS = new Set<ContentEncoding>(['gzip', 'deflate', 'br'])
+export const DEFAULT_CONTENT_ENCODINGS: readonly ContentEncoding[] = ['gzip', 'deflate']
 
 async function readCompressedBody(
   req: IncomingMessage,
@@ -36,21 +40,27 @@ async function readCompressedBody(
  */
 export function prepareTextParserOptions(options: Partial<BodyParserRawConfig>): RawBodyOptions & {
   encoding: Encoding
+  contentEncodings: ReadonlySet<ContentEncoding>
 } {
   return {
     encoding: options.encoding ?? 'utf8',
     limit: options.limit ?? '56kb',
+    contentEncodings: new Set(
+      (options.contentEncodings ?? DEFAULT_CONTENT_ENCODINGS).filter((encoding) =>
+        SUPPORTED_CONTENT_ENCODINGS.has(encoding)
+      )
+    ),
   }
 }
 
 /**
  * Parses and inflates the raw request body as text. Automatically handles
- * compressed request bodies (gzip, deflate, etc.).
+ * allowed compressed request bodies (gzip and deflate by default).
  *
  * @param req - The incoming HTTP request
  * @param options - Parser options including encoding and size limits
  */
-export function parseText(
+export async function parseText(
   req: IncomingMessage,
   options: ReturnType<typeof prepareTextParserOptions>
 ) {
@@ -60,6 +70,13 @@ export function parseText(
    */
   const contentLength = req.headers['content-length']
   const encoding = req.headers['content-encoding'] || 'identity'
+  if (encoding !== 'identity' && !options.contentEncodings.has(encoding as ContentEncoding)) {
+    throw new Exception(`Unsupported Content-Encoding: ${encoding}`, {
+      status: 415,
+      code: 'E_ENCODING_UNSUPPORTED',
+    })
+  }
+
   if (contentLength && encoding === 'identity') {
     options = { ...options, length: ~~contentLength }
   }

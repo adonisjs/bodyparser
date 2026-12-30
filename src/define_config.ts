@@ -8,6 +8,7 @@
  */
 
 import { MAX_FORM_FIELD_DEPTH } from './form_fields.ts'
+import { DEFAULT_CONTENT_ENCODINGS } from './parsers/text.ts'
 import { type BodyParserConfig, type BodyParserOptionalConfig } from './types.ts'
 
 /**
@@ -36,6 +37,7 @@ export function defineConfig(config: BodyParserOptionalConfig): BodyParserConfig
     allowedMethods: config.allowedMethods || ['POST', 'PUT', 'PATCH', 'DELETE', 'QUERY'],
 
     form: {
+      contentEncodings: [...DEFAULT_CONTENT_ENCODINGS],
       encoding: 'utf-8',
       limit: '1mb',
       queryString: {},
@@ -46,6 +48,7 @@ export function defineConfig(config: BodyParserOptionalConfig): BodyParserConfig
     },
 
     json: {
+      contentEncodings: [...DEFAULT_CONTENT_ENCODINGS],
       encoding: 'utf-8',
       limit: '1mb',
       strict: true,
@@ -61,6 +64,7 @@ export function defineConfig(config: BodyParserOptionalConfig): BodyParserConfig
     },
 
     raw: {
+      contentEncodings: [...DEFAULT_CONTENT_ENCODINGS],
       encoding: 'utf-8',
       limit: '1mb',
       types: ['text/*'],

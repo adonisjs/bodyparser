@@ -10,7 +10,6 @@
 import type { IncomingMessage } from 'node:http'
 import { safeParse } from '@poppinss/utils/json'
 import { Exception } from '@poppinss/utils/exception'
-import { type Encoding, type Options as RawBodyOptions } from 'raw-body'
 
 import { parseText, prepareTextParserOptions } from './text.ts'
 import { formBodyNormalizers } from '../utils.ts'
@@ -29,8 +28,9 @@ const strictJSONReg = /^[\x20\x09\x0a\x0d]*(\[|\{)/
  *
  * @param options - JSON body parser configuration
  */
-export function prepareJSONParserOptions(options: Partial<BodyParserJSONConfig>): RawBodyOptions & {
-  encoding: Encoding
+export function prepareJSONParserOptions(options: Partial<BodyParserJSONConfig>): ReturnType<
+  typeof prepareTextParserOptions
+> & {
   strict: boolean
   maxDepth?: number
   normalizer?: (value: string) => string | null
