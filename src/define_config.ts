@@ -7,7 +7,7 @@
  * file that was distributed with this source code.
  */
 
-import { MAX_FORM_FIELD_DEPTH } from './form_fields.js'
+import { MAX_FORM_FIELD_DEPTH, MAX_FORM_FIELD_UNITS } from './form_fields.js'
 import { DEFAULT_CONTENT_ENCODINGS } from './parsers/read_body.js'
 import { BodyParserConfig, BodyParserOptionalConfig } from './types.js'
 
@@ -58,6 +58,7 @@ export function defineConfig(config: BodyParserOptionalConfig): BodyParserConfig
       encoding: 'utf-8',
       maxFields: 1000,
       maxDepth: MAX_FORM_FIELD_DEPTH,
+      maxFieldUnits: MAX_FORM_FIELD_UNITS,
       limit: '20mb',
       types: ['multipart/form-data'],
       convertEmptyStringsToNull: true,

@@ -154,6 +154,7 @@ export class BodyParserMiddleware {
         {
           maxFields: multipartConfig.maxFields,
           maxDepth: multipartConfig.maxDepth,
+          maxFieldUnits: multipartConfig.maxFieldUnits,
           limit: multipartConfig.limit,
           fieldsLimit: multipartConfig.fieldsLimit,
           convertEmptyStringsToNull: multipartConfig.convertEmptyStringsToNull,

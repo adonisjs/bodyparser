@@ -15,7 +15,7 @@ import { Exception } from '@poppinss/utils'
 import type { HttpContext } from '@adonisjs/http-server'
 
 import debug from '../debug.js'
-import { FormFields } from '../form_fields.js'
+import { FormFields, FormFieldsBudget } from '../form_fields.js'
 import { PartHandler } from './part_handler.js'
 import type {
   MultipartStream,
@@ -35,6 +35,7 @@ export class Multipart {
     fieldsLimit: string | number
     maxFields: number
     maxDepth: number
+    maxFieldUnits: number
     convertEmptyStringsToNull: boolean
   }>
 
@@ -108,6 +109,7 @@ export class Multipart {
       fieldsLimit: string | number
       maxFields: number
       maxDepth: number
+      maxFieldUnits: number
       convertEmptyStringsToNull: boolean
     }> = {},
     /**
@@ -122,14 +124,21 @@ export class Multipart {
     this.#ctx = ctx
     this.#config = config
     this.#featureFlags = featureFlags
-    this.#fields = new FormFields({
-      convertEmptyStringsToNull: this.#config.convertEmptyStringsToNull === true,
-      maxDepth: this.#config.maxDepth,
-    })
-    this.#files = new FormFields({
-      convertEmptyStringsToNull: this.#config.convertEmptyStringsToNull === true,
-      maxDepth: this.#config.maxDepth,
-    })
+    const budget = new FormFieldsBudget(this.#config.maxFieldUnits)
+    this.#fields = new FormFields(
+      {
+        convertEmptyStringsToNull: this.#config.convertEmptyStringsToNull === true,
+        maxDepth: this.#config.maxDepth,
+      },
+      budget
+    )
+    this.#files = new FormFields(
+      {
+        convertEmptyStringsToNull: this.#config.convertEmptyStringsToNull === true,
+        maxDepth: this.#config.maxDepth,
+      },
+      budget
+    )
   }
 
   /**
@@ -228,10 +237,10 @@ export class Multipart {
      * Track the file instance created by the part handler. The end user
      * must be able to access these files.
      */
-    this.#files.add(partHandler.file.fieldName, partHandler.file)
-    if (this.#featureFlags.mergeFieldsAndFiles) {
-      this.#fields.add(partHandler.file.fieldName, partHandler.file)
-    }
+    const collections = this.#featureFlags.mergeFieldsAndFiles
+      ? [this.#files, this.#fields]
+      : [this.#files]
+    FormFields.addAll(collections, partHandler.file.fieldName, partHandler.file)
     part.file = partHandler.file
 
     this.#pendingHandlers++

@@ -30,6 +30,32 @@ import { BodyParserMiddlewareFactory } from '../factories/middleware_factory.js'
 import { packageFilePath, packageFileSize, unicornFilePath } from '../tests_helpers/main.js'
 
 test.group('BodyParser Middleware', () => {
+  test('apply the configured multipart allocation budget', async ({ assert }) => {
+    assert.equal(defineConfig({}).multipart.maxFieldUnits, 10_000)
+
+    const middleware = new BodyParserMiddlewareFactory()
+      .merge({ multipart: { maxFieldUnits: 12 } })
+      .create()
+    const server = createServer(async (req, res) => {
+      const request = new RequestFactory().merge({ req, res }).create()
+      const response = new ResponseFactory().merge({ req, res }).create()
+      const ctx = new HttpContextFactory().merge({ request, response }).create()
+      try {
+        await middleware.handle(ctx, async () => res.writeHead(200).end('parsed'))
+      } catch (error) {
+        const exception = error as { status?: number; code?: string }
+        res.writeHead(exception.status || 500).end(exception.code)
+      }
+    })
+
+    await supertest(server)
+      .post('/')
+      .field('a[3][3]', 'x')
+      .field('b[0]', 'x')
+      .expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
+    await supertest(server).post('/').field('a[3][3]', 'x').expect(200, 'parsed')
+  })
+
   test('apply the configured multipart field depth', async ({ assert }) => {
     assert.equal(defineConfig({}).multipart.maxDepth, 100)
 

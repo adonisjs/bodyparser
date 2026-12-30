@@ -39,6 +39,34 @@ function ownPropertiesOnly(keyPath: string[]) {
   }
 }
 
+/** Default budget for containers, object properties and array slots per request. */
+export const MAX_FORM_FIELD_UNITS = 10_000
+
+/**
+ * Shared by every field collection belonging to one multipart request.
+ * Allocations are never refunded, even when a later field replaces a value.
+ */
+export class FormFieldsBudget {
+  #remaining: number
+
+  constructor(limit = MAX_FORM_FIELD_UNITS) {
+    if (!Number.isSafeInteger(limit) || limit < 1) {
+      throw new RuntimeException('"maxFieldUnits" must be a positive integer')
+    }
+    this.#remaining = limit
+  }
+
+  reserve(units: number) {
+    if (units > this.#remaining) {
+      throw new Exception('Multipart field allocation budget exceeded', {
+        status: 413,
+        code: 'E_REQUEST_ENTITY_TOO_LARGE',
+      })
+    }
+    this.#remaining -= units
+  }
+}
+
 /**
  * A jar of form fields to store form data by handling
  * array gracefully
@@ -47,33 +75,64 @@ export class FormFields {
   #fields: any = Object.create(null)
   #config: { convertEmptyStringsToNull: boolean; maxDepth?: number }
   #maxDepth: number
+  #budget: FormFieldsBudget
 
-  constructor(config: { convertEmptyStringsToNull: boolean; maxDepth?: number }) {
+  constructor(
+    config: { convertEmptyStringsToNull: boolean; maxDepth?: number },
+    budget = new FormFieldsBudget()
+  ) {
     this.#config = config
     this.#maxDepth = config.maxDepth ?? MAX_FORM_FIELD_DEPTH
     if (!Number.isSafeInteger(this.#maxDepth) || this.#maxDepth < 1) {
       throw new RuntimeException('"maxDepth" must be a positive integer')
     }
+    this.#budget = budget
   }
 
   /**
-   * Add a new key/value pair. The keys with array like
-   * expressions are handled properly.
-   *
-   * @example
-   * ```
-   * formfields.add('username', 'virk')
-   *
-   * // array
-   * formfields.add('username[]', 'virk')
-   * formfields.add('username[]', 'nikk')
-   *
-   * // Indexed keys are orderd properly
-   * formfields.add('username[1]', 'virk')
-   * formfields.add('username[0]', 'nikk')
-   * ```
+   * Estimate the allocations made by setWith without creating any containers.
+   * Missing parents are represented by an array flag and a zero length.
+   * Filling an existing array hole is free: its slot was already reserved.
    */
-  add(key: string, value: any): void {
+  #allocationCost(keyPath: string[]): number {
+    let parent: any = this.#fields
+    let isArray = false
+    let length = 0
+    let units = 0
+
+    for (let index = 0; index < keyPath.length; index++) {
+      const segment = keyPath[index]
+      const owns = parent !== undefined && Object.hasOwn(parent, segment)
+      if (isArray && ARRAY_INDEX.test(segment) && Number(segment) < 4_294_967_295) {
+        units += Math.max(0, Number(segment) + 1 - length)
+      } else if (!owns) {
+        units++
+      }
+
+      if (index === keyPath.length - 1) {
+        break
+      }
+
+      const child = owns ? parent[segment] : undefined
+      if (child !== null && (typeof child === 'object' || typeof child === 'function')) {
+        parent = child
+        isArray = Array.isArray(child)
+        length = isArray ? child.length : 0
+      } else {
+        units++ // The missing or scalar parent becomes a new container.
+        parent = undefined
+        isArray = ARRAY_INDEX.test(keyPath[index + 1])
+        length = 0
+      }
+    }
+    return units
+  }
+
+  /**
+   * Validate a key/value update and compute its budget cost without mutating
+   * fields or reserving units.
+   */
+  #prepareAdd(key: string, value: any): { cost: number; apply: () => void } | null {
     let isArray = false
 
     /**
@@ -100,12 +159,12 @@ export class FormFields {
       })
     }
     if (keyPath.some((segment) => PROTOTYPE_POLLUTING_KEYS.has(segment))) {
-      return
+      return null
     }
 
     let parent: any = this.#fields
     for (const [index, segment] of keyPath.entries()) {
-      if (parent instanceof MultipartFile) {
+      if (parent instanceof MultipartFile || (Array.isArray(parent) && segment === 'length')) {
         throw new Exception('Invalid multipart field name', {
           status: 400,
           code: 'E_INVALID_MULTIPART_REQUEST',
@@ -137,22 +196,103 @@ export class FormFields {
       : undefined
 
     if (!existingValue) {
-      lodash.setWith(this.#fields, keyPath, isArray ? [value] : value, ownPropertiesOnly(keyPath))
-      return
+      return {
+        cost: this.#allocationCost(keyPath) + (isArray ? 2 : 0),
+        apply: () => {
+          lodash.setWith(
+            this.#fields,
+            keyPath,
+            isArray ? [value] : value,
+            ownPropertiesOnly(keyPath)
+          )
+        },
+      }
     }
 
     /**
      * Mutate existing value if it's an array
      */
     if (Array.isArray(existingValue)) {
-      existingValue.push(value)
-      return
+      return {
+        cost: 1,
+        apply: () => {
+          existingValue.push(value)
+        },
+      }
     }
 
     /**
      * Set new value + existing value
      */
-    lodash.setWith(this.#fields, keyPath, [existingValue, value], ownPropertiesOnly(keyPath))
+    return {
+      cost: this.#allocationCost(keyPath) + 3,
+      apply: () => {
+        lodash.setWith(this.#fields, keyPath, [existingValue, value], ownPropertiesOnly(keyPath))
+      },
+    }
+  }
+
+  /**
+   * Add a key/value pair across collections sharing one budget atomically,
+   * reserving the combined cost before mutating any collection.
+   */
+  static addAll(collections: FormFields[], key: string, value: any): void {
+    if (collections.length === 0) {
+      return
+    }
+
+    const applyOps: Array<() => void> = []
+    const budget = collections[0].#budget
+    let totalCost = 0
+
+    for (const collection of collections) {
+      if (collection.#budget !== budget) {
+        throw new RuntimeException('FormFields.addAll requires collections sharing one budget')
+      }
+
+      const op = collection.#prepareAdd(key, value)
+      if (!op) {
+        continue
+      }
+
+      totalCost += op.cost
+      applyOps.push(op.apply)
+    }
+
+    if (totalCost > 0) {
+      budget.reserve(totalCost)
+    }
+
+    for (const apply of applyOps) {
+      apply()
+    }
+  }
+
+  /**
+   * Add a new key/value pair. The keys with array like
+   * expressions are handled properly.
+   *
+   * @example
+   * ```
+   * formfields.add('username', 'virk')
+   *
+   * // array
+   * formfields.add('username[]', 'virk')
+   * formfields.add('username[]', 'nikk')
+   *
+   * // Indexed keys are orderd properly
+   * formfields.add('username[1]', 'virk')
+   * formfields.add('username[0]', 'nikk')
+   * ```
+   */
+  add(key: string, value: any): void {
+    const prepared = this.#prepareAdd(key, value)
+    if (!prepared) {
+      return
+    }
+
+    this.#budget.reserve(prepared.cost)
+    prepared.apply()
   }
 
   /**

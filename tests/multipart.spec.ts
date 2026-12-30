@@ -42,6 +42,119 @@ const BASE_URL = new URL('./tmp/', import.meta.url)
 const BASE_PATH = fileURLToPath(BASE_URL)
 
 test.group('Multipart', () => {
+  for (const mergeFieldsAndFiles of [false, true]) {
+    for (const parts of ['fields', 'files', 'field-file', 'file-field']) {
+      test(`share the allocation budget across multipart ${parts} (merge=${mergeFieldsAndFiles})`, async ({
+        assert,
+      }) => {
+        const observations: Array<{ files: string[]; handlerCalls: number }> = []
+        const server = createServer(async (req, res) => {
+          const request = new RequestFactory().merge({ req, res }).create()
+          const response = new ResponseFactory().merge({ req, res }).create()
+          const ctx = new HttpContextFactory().merge({ request, response }).create()
+          const multipart = new Multipart(
+            ctx,
+            { maxFieldUnits: mergeFieldsAndFiles ? 24 : 16 },
+            { mergeFieldsAndFiles }
+          )
+          let handlerCalls = 0
+          multipart.onFile('*', {}, async (part, report) => {
+            handlerCalls++
+            for await (const chunk of part) {
+              await report(chunk)
+            }
+          })
+          try {
+            await multipart.process()
+            observations.push({
+              files: Object.keys((ctx.request as any)['__raw_files'] || {}),
+              handlerCalls,
+            })
+            res.writeHead(200).end('parsed')
+          } catch (error) {
+            observations.push({
+              files: Object.keys((ctx.request as any)['__raw_files'] || {}),
+              handlerCalls,
+            })
+            const exception = error as { status?: number; code?: string }
+            res.writeHead(exception.status || 500).end(exception.code)
+          }
+        })
+
+        // Every name respects the existing index and depth limits.
+        const request = supertest(server).post('/')
+        if (parts === 'fields') {
+          request.field('a[3][3]', 'x').field('b[3][3]', 'x').field('c[3][3]', 'x')
+        } else if (parts === 'files') {
+          request.attach('a[3][3]', Buffer.from('x'), 'a.txt')
+          request.attach('b[3][3]', Buffer.from('x'), 'b.txt')
+        } else if (parts === 'field-file') {
+          request.field('a[3][3]', 'x').attach('b[3][3]', Buffer.from('x'), 'b.txt')
+        } else {
+          request.attach('a[3][3]', Buffer.from('x'), 'a.txt').field('b[3][3]', 'x')
+        }
+        await request.expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
+        if (parts === 'field-file') {
+          assert.deepEqual(observations[0], { files: [], handlerCalls: 0 })
+        }
+        // A fresh request has its own budget, including both copies when merged.
+        await supertest(server)
+          .post('/')
+          .attach('a[3][3]', Buffer.from('x'), 'a.txt')
+          .expect(200, 'parsed')
+        assert.deepEqual(observations[1], { files: ['a'], handlerCalls: 1 })
+      })
+    }
+  }
+
+  test('reject file targeting an existing array length without leaving it in raw files', async ({
+    assert,
+  }) => {
+    const observations: Array<{ files: string[]; handlerCalls: number }> = []
+    const server = createServer(async (req, res) => {
+      const request = new RequestFactory().merge({ req, res }).create()
+      const response = new ResponseFactory().merge({ req, res }).create()
+      const ctx = new HttpContextFactory().merge({ request, response }).create()
+      const multipart = new Multipart(ctx, {}, { mergeFieldsAndFiles: true })
+      let handlerCalls = 0
+      multipart.onFile('*', {}, async (part, report) => {
+        handlerCalls++
+        for await (const chunk of part) {
+          await report(chunk)
+        }
+      })
+      try {
+        await multipart.process()
+        observations.push({
+          files: Object.keys((ctx.request as any)['__raw_files'] || {}),
+          handlerCalls,
+        })
+        res.writeHead(200).end('parsed')
+      } catch (error) {
+        observations.push({
+          files: Object.keys((ctx.request as any)['__raw_files'] || {}),
+          handlerCalls,
+        })
+        const exception = error as { status?: number; code?: string }
+        res.writeHead(exception.status || 500).end(exception.code || 'ERROR')
+      }
+    })
+
+    await supertest(server)
+      .post('/')
+      .field('a[0]', 'x')
+      .attach('a[length]', Buffer.from('x'), 'a.txt')
+      .expect(400, 'E_INVALID_MULTIPART_REQUEST')
+    assert.deepEqual(observations[0], { files: [], handlerCalls: 0 })
+
+    await supertest(server)
+      .post('/')
+      .field('a[0]', 'x')
+      .attach('a[1]', Buffer.from('x'), 'a.txt')
+      .expect(200, 'parsed')
+    assert.deepEqual(observations[1], { files: ['a'], handlerCalls: 1 })
+  })
+
   for (const variant of ['empty-filename', 'missing-name']) {
     test(`handle a malformed skipped file part (${variant}) without crashing`, async () => {
       await promisify(execFile)(
