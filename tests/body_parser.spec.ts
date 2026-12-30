@@ -15,7 +15,7 @@ import supertest from 'supertest'
 import { test } from '@japa/runner'
 import { pathExists } from 'fs-extra'
 import { createServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile } from 'node:fs/promises'
 import {
   RequestFactory,
   ResponseFactory,
@@ -58,6 +58,60 @@ test.group('BodyParser Middleware', () => {
       .field('b[0]', 'x')
       .expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
     await supertest(server).post('/').field('a[3][3]', 'x').expect(200, 'parsed')
+  })
+
+  test('do not open temporary files for parts queued after a multipart abort', async ({
+    assert,
+    fs,
+  }) => {
+    await mkdir(fs.basePath, { recursive: true })
+    let fileCounter = 0
+    const errorBodies: Array<Record<string, any>> = []
+    const middleware = new BodyParserMiddlewareFactory()
+      .merge({
+        multipart: {
+          maxFieldUnits: 2,
+          limit: 64,
+          tmpFileName: () => join(fs.basePath, `upload-${++fileCounter}.bin`),
+        },
+      })
+      .create()
+    const server = createServer(async (req, res) => {
+      const request = new RequestFactory().merge({ req, res }).create()
+      const response = new ResponseFactory().merge({ req, res }).create()
+      const ctx = new HttpContextFactory().merge({ request, response }).create()
+      try {
+        await middleware.handle(ctx, async () => res.writeHead(200).end('parsed'))
+      } catch (error) {
+        errorBodies.push({ ...ctx.request.body() })
+        const exception = error as { status?: number; code?: string }
+        res.writeHead(exception.status || 500).end(exception.code)
+      }
+    })
+
+    await supertest(server)
+      .post('/')
+      .field('a[3]', 'x')
+      .field('trailing', 'ignored')
+      .attach('upload', Buffer.alloc(128, 'a'), 'over-limit.bin')
+      .expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
+    assert.deepEqual(errorBodies[0], {})
+    assert.deepEqual(await readdir(fs.basePath), [])
+
+    await supertest(server)
+      .post('/')
+      .attach('a[3]', Buffer.from('x'), 'rejected.txt')
+      .attach('upload', Buffer.alloc(200_000, 'a'), 'big.bin')
+      .expect(413, 'E_REQUEST_ENTITY_TOO_LARGE')
+    assert.deepEqual(errorBodies[1], {})
+    assert.equal(fileCounter, 0)
+    assert.deepEqual(await readdir(fs.basePath), [])
+
+    await supertest(server)
+      .post('/')
+      .attach('upload', Buffer.alloc(32, 'b'), 'valid.bin')
+      .expect(200, 'parsed')
+    assert.deepEqual(await readdir(fs.basePath), ['upload-1.bin'])
   })
 
   test('apply the configured multipart field depth', async ({ assert }) => {

@@ -177,6 +177,16 @@ export class Multipart {
    */
   async #handlePart(part: MultipartStream) {
     /**
+     * Ignore queued parts once processing has been aborted so we never open
+     * temporary files or invoke handlers for streams that will not end.
+     */
+    if (this.state !== 'processing') {
+      part.on('error', () => {})
+      part.resume()
+      return
+    }
+
+    /**
      * Skip parts with empty name or empty filenames. The empty
      * filenames takes place when user doesn't upload a file
      * and empty name is more of a bad client scanerio.
@@ -208,9 +218,17 @@ export class Multipart {
 
     /**
      * Track the file instance created by the part handler. The end user
-     * must be able to access these files.
+     * must be able to access these files. Abort synchronously on rejection
+     * so queued parts in the same chunk observe the aborted state immediately.
      */
-    FormFields.addAll([this.#files, this.#fields], partHandler.file.fieldName, partHandler.file)
+    try {
+      FormFields.addAll([this.#files, this.#fields], partHandler.file.fieldName, partHandler.file)
+    } catch (error) {
+      part.on('error', () => {})
+      part.resume()
+      this.abort(error)
+      return
+    }
     part.file = partHandler.file
 
     this.#pendingHandlers++
@@ -261,7 +279,7 @@ export class Multipart {
    * Record the fields inside multipart contract
    */
   #handleField(key: string, value: string) {
-    if (!key) {
+    if (this.state !== 'processing' || !key) {
       return
     }
 
@@ -456,6 +474,8 @@ export class Multipart {
         try {
           await this.#handlePart(part)
         } catch (error) {
+          part.on('error', () => {})
+          part.resume()
           this.abort(error)
         }
 
