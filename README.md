@@ -10,32 +10,6 @@ This repo provides the BodyParser middleware to process AdonisJS HTTP request bo
 ## Official Documentation
 The documentation is available on the [AdonisJS website](https://docs.adonisjs.com/guides/bodyparser-middleware)
 
-Parsed JSON bodies have no nesting depth limit by default. Set `json.maxDepth` to limit nested objects and arrays, counting the root container as level 1:
-
-```ts
-defineConfig({
-  json: {
-    maxDepth: 100,
-  },
-})
-```
-
-The limit is checked after `safeParse` removes prototype-poisoning properties, so discarded subtrees do not count toward the limit. Deeper parsed bodies return HTTP 400, with or without string normalization and regardless of strict mode. Without a limit, deeply nested bodies may still exceed the stack limits of downstream operations.
-
-Multipart field and file names are limited to 100 path segments by default. Both `user.name` and `user[name]` have two segments. Set `multipart.maxDepth` to use a different limit:
-
-```ts
-defineConfig({
-  multipart: {
-    maxDepth: 50,
-  },
-})
-```
-
-Names exceeding the limit return HTTP 413 with code `E_REQUEST_ENTITY_TOO_LARGE`. The setting must be a positive integer. Raising it substantially can allow the recursive request-body copy to exhaust the call stack.
-
-Multipart array indices are limited to 100. Larger indices also return HTTP 413, preventing a short field name from creating a very large sparse array.
-
 ## Benchmarks
 Run `npm run benchmark:json` to measure JSON parsing with string normalization enabled. See [benchmark methodology](benchmarks/README.md).
 
